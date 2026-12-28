@@ -120,6 +120,15 @@ function Admin({ onHome }: { onHome: () => void }) {
   }
   async function loadData() {
     if (!supabase) return;
+    const { data: current } = await supabase.auth.getUser();
+    if (!current.user) return;
+    const { data: admin, error: adminError } = await supabase
+      .from("admin_users").select("user_id").eq("user_id", current.user.id).maybeSingle();
+    if (adminError || !admin) {
+      setError("Esta conta não está autorizada como administradora.");
+      await supabase.auth.signOut();
+      return;
+    }
     const [a,b,c,d] = await Promise.all([
       supabase.from("leads").select("*").order("created_at",{ascending:false}),
       supabase.from("students").select("*").order("created_at",{ascending:false}),
