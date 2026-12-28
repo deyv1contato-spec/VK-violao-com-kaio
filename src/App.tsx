@@ -103,6 +103,8 @@ function Admin({ onHome }: { onHome: () => void }) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [search, setSearch] = useState("");
   const [newStudent, setNewStudent] = useState({ name:"", phone:"", level:"Iniciante" });
+  const [newLesson, setNewLesson] = useState({ student_id:"", title:"", starts_at:"", duration_minutes:"50" });
+  const [newPayment, setNewPayment] = useState({ student_id:"", description:"Mensalidade", amount:"", due_date:"" });
 
   useEffect(() => {
     if (!supabase) return;
@@ -146,6 +148,27 @@ function Admin({ onHome }: { onHome: () => void }) {
     const {error} = await supabase.from("students").insert({...newStudent, status:"Ativo"});
     if(error) setError("Não foi possível cadastrar o aluno."); else { setNewStudent({name:"",phone:"",level:"Iniciante"}); loadData(); }
   }
+  async function addLesson(e: FormEvent) {
+    e.preventDefault(); if(!supabase) return;
+    const {error} = await supabase.from("lessons").insert({
+      student_id:newLesson.student_id || null, title:newLesson.title,
+      starts_at:new Date(newLesson.starts_at).toISOString(), duration_minutes:Number(newLesson.duration_minutes), status:"Agendada"
+    });
+    if(error) setError("Não foi possível cadastrar a aula."); else { setNewLesson({student_id:"",title:"",starts_at:"",duration_minutes:"50"}); loadData(); }
+  }
+  async function addPayment(e: FormEvent) {
+    e.preventDefault(); if(!supabase) return;
+    const {error} = await supabase.from("payments").insert({
+      student_id:newPayment.student_id, description:newPayment.description,
+      amount:Number(newPayment.amount), due_date:newPayment.due_date, status:"Pendente"
+    });
+    if(error) setError("Não foi possível cadastrar a mensalidade."); else { setNewPayment({student_id:"",description:"Mensalidade",amount:"",due_date:""}); loadData(); }
+  }
+  async function markPaymentPaid(id:string) {
+    if(!supabase) return;
+    const {error} = await supabase.from("payments").update({status:"Pago",paid_at:new Date().toISOString()}).eq("id",id);
+    if(error) setError("Não foi possível atualizar o pagamento."); else loadData();
+  }
   async function updateLead(id:string,status:string) {
     if(!supabase) return;
     await supabase.from("leads").update({status}).eq("id",id); loadData();
@@ -162,8 +185,8 @@ function Admin({ onHome }: { onHome: () => void }) {
       {tab==="Resumo" && <><div className="stats-grid"><div className="stat-card"><span>ALUNOS ATIVOS</span><strong>{students.filter(s=>s.status==="Ativo").length}</strong><Users/></div><div className="stat-card"><span>NOVOS INTERESSADOS</span><strong>{leads.filter(l=>l.status==="Novo").length}</strong><Phone/></div><div className="stat-card"><span>AULAS AGENDADAS</span><strong>{lessons.filter(l=>l.status==="Agendada").length}</strong><CalendarDays/></div><div className="stat-card"><span>PENDÊNCIAS</span><strong>{pending.length}</strong><Wallet/></div></div><div className="admin-panel"><h2>Próximas aulas</h2>{lessons.filter(l=>new Date(l.starts_at)>=new Date()).slice(0,5).map(l=><div className="data-row" key={l.id}><b>{l.title}</b><span>{new Date(l.starts_at).toLocaleString("pt-BR")}</span></div>)}{lessons.length===0&&<p className="empty">Nenhuma aula cadastrada ainda.</p>}</div></>}
       {tab==="Alunos" && <><div className="admin-panel"><h2>Novo aluno</h2><form className="inline-form" onSubmit={addStudent}><input required placeholder="Nome completo" value={newStudent.name} onChange={e=>setNewStudent({...newStudent,name:e.target.value})}/><input required placeholder="WhatsApp" value={newStudent.phone} onChange={e=>setNewStudent({...newStudent,phone:e.target.value})}/><select value={newStudent.level} onChange={e=>setNewStudent({...newStudent,level:e.target.value})}>{levels.map(l=><option key={l}>{l}</option>)}</select><button className="button button-dark"><Plus size={16}/> Cadastrar</button></form></div><div className="admin-panel"><div className="panel-title"><h2>Alunos cadastrados</h2><div className="search-box"><Search/><input placeholder="Buscar aluno..." value={search} onChange={e=>setSearch(e.target.value)}/></div></div>{filtered.map(s=><div className="data-row" key={s.id}><div><b>{s.name}</b><small>{s.phone} · {s.level}</small></div><span className="status-pill">{s.status}</span></div>)}{filtered.length===0&&<p className="empty">Nenhum aluno encontrado.</p>}</div></>}
       {tab==="Interessados" && <div className="admin-panel"><h2>Interessados nas aulas</h2>{leads.map(l=><div className="lead-row" key={l.id}><div><b>{l.name}</b><small>{l.phone} · {l.level} · {l.availability}</small>{l.message&&<p>{l.message}</p>}</div><select value={l.status} onChange={e=>updateLead(l.id,e.target.value)}><option>Novo</option><option>Em contato</option><option>Convertido</option><option>Arquivado</option></select></div>)}{leads.length===0&&<p className="empty">Nenhum interessado recebido ainda.</p>}</div>}
-      {tab==="Agenda" && <div className="admin-panel"><h2>Aulas cadastradas</h2>{lessons.map(l=><div className="data-row" key={l.id}><b>{l.title}</b><span>{new Date(l.starts_at).toLocaleString("pt-BR")} · {l.status}</span></div>)}{lessons.length===0&&<p className="empty">Agenda vazia. O cadastro de aulas pode ser feito diretamente no banco nesta primeira versão.</p>}</div>}
-      {tab==="Mensalidades" && <div className="admin-panel"><h2>Controle de mensalidades</h2>{payments.map(p=><div className="data-row" key={p.id}><b>{p.description}</b><span>R$ {Number(p.amount).toFixed(2)} · {p.due_date} · {p.status}</span></div>)}{payments.length===0&&<p className="empty">Nenhuma mensalidade cadastrada ainda.</p>}</div>}
+      {tab==="Agenda" && <><div className="admin-panel"><h2>Agendar aula</h2><form className="inline-form" onSubmit={addLesson}><select value={newLesson.student_id} onChange={e=>setNewLesson({...newLesson,student_id:e.target.value})}><option value="">Aula sem aluno vinculado</option>{students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><input required placeholder="Título da aula" value={newLesson.title} onChange={e=>setNewLesson({...newLesson,title:e.target.value})}/><input required type="datetime-local" value={newLesson.starts_at} onChange={e=>setNewLesson({...newLesson,starts_at:e.target.value})}/><button className="button button-dark"><Plus size={16}/> Agendar</button></form></div><div className="admin-panel"><h2>Aulas cadastradas</h2>{lessons.map(l=><div className="data-row" key={l.id}><b>{l.title}</b><span>{new Date(l.starts_at).toLocaleString("pt-BR")} · {l.status}</span></div>)}{lessons.length===0&&<p className="empty">Nenhuma aula cadastrada ainda.</p>}</div></>}
+      {tab==="Mensalidades" && <><div className="admin-panel"><h2>Nova mensalidade</h2><form className="inline-form" onSubmit={addPayment}><select required value={newPayment.student_id} onChange={e=>setNewPayment({...newPayment,student_id:e.target.value})}><option value="">Selecione o aluno</option>{students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><input required placeholder="Descrição" value={newPayment.description} onChange={e=>setNewPayment({...newPayment,description:e.target.value})}/><input required type="number" min="0" step="0.01" placeholder="Valor (R$)" value={newPayment.amount} onChange={e=>setNewPayment({...newPayment,amount:e.target.value})}/><input required type="date" value={newPayment.due_date} onChange={e=>setNewPayment({...newPayment,due_date:e.target.value})}/><button className="button button-dark"><Plus size={16}/> Lançar</button></form></div><div className="admin-panel"><h2>Controle de mensalidades</h2>{payments.map(p=><div className="data-row" key={p.id}><div><b>{p.description}</b><small>Vencimento: {p.due_date}</small></div><span>R$ {Number(p.amount).toFixed(2)} · {p.status} {p.status!=="Pago"&&<button className="text-link" onClick={()=>markPaymentPaid(p.id)}>Marcar como pago</button>}</span></div>)}{payments.length===0&&<p className="empty">Nenhuma mensalidade cadastrada ainda.</p>}</div></>}
     </main></div>;
 }
 
